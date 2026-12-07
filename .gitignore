@@ -7,3 +7,8 @@ __pycache__/
 /lab6.1/node_modules/
 /lab6.1/dist/
 /lab6.1/users.db
+
+
+credentials.json
+token.json
+.env

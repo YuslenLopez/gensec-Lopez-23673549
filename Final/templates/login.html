@@ -63,9 +63,27 @@
                     </div>
 
                     <button type="submit" class="btn btn-primary w-100 py-2 fw-600">
-                        <i class="bi bi-box-arrow-in-right"></i> Sign In
+                        <i class="bi bi-box-arrow-in-right"></i> Sign In with Demo
                     </button>
                 </form>
+
+                {% if google_configured %}
+                <hr class="my-4">
+                
+                <div class="text-center">
+                    <p class="text-muted mb-3"><small>OR</small></p>
+                    <a href="{{ url_for('login_google') }}" class="btn btn-outline-primary w-100 py-2 fw-600">
+                        <i class="bi bi-google"></i> Sign In with Google Gmail
+                    </a>
+                </div>
+                
+                <div class="alert alert-info mt-4">
+                    <small>
+                        <strong>🔐 Real Gmail Integration:</strong><br>
+                        Sign in with your real Gmail account to view your actual emails with real-time security analysis.
+                    </small>
+                </div>
+                {% endif %}
 
                 <hr class="my-4">
 
