@@ -1,0 +1,218 @@
+{% extends 'base.html' %}
+
+{% block title %}Inbox - AI Security Inbox{% endblock %}
+
+{% block content %}
+<div class="container-main">
+    <div class="container-fluid">
+    <div class="row mb-4">
+        <div class="col-12">
+            <div class="d-flex justify-content-between align-items-center mb-4">
+                <h1 class="mb-0" style="color: white;">
+                    <i class="bi bi-inbox"></i> Your Email Inbox
+                </h1>
+            </div>
+        </div>
+    </div>
+
+    <!-- Statistics Row -->
+    <div class="row mb-4">
+        <div class="col-md-3 col-sm-6">
+            <div class="stat-box">
+                <div class="stat-number stat-total">{{ stats.total }}</div>
+                <div class="stat-label">Total Emails</div>
+            </div>
+        </div>
+        <div class="col-md-3 col-sm-6">
+            <div class="stat-box">
+                <div class="stat-number stat-safe">{{ stats.safe }}</div>
+                <div class="stat-label"><i class="bi bi-check-circle"></i> Safe</div>
+            </div>
+        </div>
+        <div class="col-md-3 col-sm-6">
+            <div class="stat-box">
+                <div class="stat-number stat-suspicious">{{ stats.suspicious }}</div>
+                <div class="stat-label"><i class="bi bi-exclamation-circle"></i> Suspicious</div>
+            </div>
+        </div>
+        <div class="col-md-3 col-sm-6">
+            <div class="stat-box">
+                <div class="stat-number stat-malicious">{{ stats.malicious }}</div>
+                <div class="stat-label"><i class="bi bi-shield-exclamation"></i> Malicious</div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Filter Buttons -->
+    <div class="row mb-4">
+        <div class="col-12">
+            <div class="card">
+                <div class="card-body">
+                    <h6 class="card-title mb-3"><i class="bi bi-funnel"></i> Filter Emails</h6>
+                    <div class="btn-group flex-wrap" role="group">
+                        <a href="{{ url_for('inbox', filter='all') }}" 
+                           class="btn btn-outline-primary filter-btn {% if current_filter == 'all' %}active{% endif %}">
+                            <i class="bi bi-list"></i> All ({{ stats.total }})
+                        </a>
+                        <a href="{{ url_for('inbox', filter='safe') }}" 
+                           class="btn btn-outline-success filter-btn {% if current_filter == 'safe' %}active{% endif %}">
+                            <i class="bi bi-check-circle"></i> Safe ({{ stats.safe }})
+                        </a>
+                        <a href="{{ url_for('inbox', filter='suspicious') }}" 
+                           class="btn btn-outline-warning filter-btn {% if current_filter == 'suspicious' %}active{% endif %}">
+                            <i class="bi bi-exclamation-circle"></i> Suspicious ({{ stats.suspicious }})
+                        </a>
+                        <a href="{{ url_for('inbox', filter='malicious') }}" 
+                           class="btn btn-outline-danger filter-btn {% if current_filter == 'malicious' %}active{% endif %}">
+                            <i class="bi bi-shield-exclamation"></i> Malicious ({{ stats.malicious }})
+                        </a>
+                        <a href="{{ url_for('inbox', filter='unread') }}" 
+                           class="btn btn-outline-info filter-btn {% if current_filter == 'unread' %}active{% endif %}">
+                            <i class="bi bi-envelope"></i> Unread ({{ stats.unread }})
+                        </a>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Email List -->
+    <div class="row">
+        <div class="col-12">
+            <div class="card">
+                <div class="card-body p-0">
+                    {% if emails %}
+                        <div class="list-group list-group-flush">
+                            {% for email in emails %}
+                                <a href="{{ url_for('view_email', email_id=email.id) }}" 
+                                   class="list-group-item list-group-item-action email-row {% if not email.is_read %}unread{% endif %}"
+                                   style="text-decoration: none; color: inherit; border-left: 4px solid {% if email.risk_level == 'low' %}#10b981{% elif email.risk_level == 'medium' %}#f59e0b{% else %}#ef4444{% endif %};">
+                                    
+                                    <div class="row align-items-center">
+                                        <!-- Sender Info -->
+                                        <div class="col-md-4 col-sm-6">
+                                            <div class="d-flex align-items-center">
+                                                <div class="me-3">
+                                                    <div class="avatar" style="
+                                                        width: 40px;
+                                                        height: 40px;
+                                                        border-radius: 50%;
+                                                        background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+                                                        display: flex;
+                                                        align-items: center;
+                                                        justify-content: center;
+                                                        color: white;
+                                                        font-weight: 700;
+                                                        font-size: 0.9rem;
+                                                    ">
+                                                        {{ email.sender_name[0].upper() }}
+                                                    </div>
+                                                </div>
+                                                <div>
+                                                    <div class="fw-600">{{ email.sender_name }}</div>
+                                                    <small class="text-muted">{{ email.sender }}</small>
+                                                </div>
+                                            </div>
+                                        </div>
+
+                                        <!-- Subject -->
+                                        <div class="col-md-3 col-sm-6 d-none d-md-block">
+                                            <div class="fw-600">{{ email.subject }}</div>
+                                            <small class="text-muted">{{ email.preview[:50] }}...</small>
+                                        </div>
+
+                                        <!-- Classification Badge -->
+                                        <div class="col-md-2 col-sm-6">
+                                            <span class="badge" style="background-color: {% if email.classification == 'safe' %}#10b981{% elif email.classification == 'suspicious' %}#f59e0b{% else %}#ef4444{% endif %};">
+                                                {% if email.classification == 'safe' %}
+                                                    <i class="bi bi-check-circle"></i> Safe
+                                                {% elif email.classification == 'suspicious' %}
+                                                    <i class="bi bi-exclamation-circle"></i> Suspicious
+                                                {% else %}
+                                                    <i class="bi bi-shield-exclamation"></i> Malicious
+                                                {% endif %}
+                                            </span>
+                                        </div>
+
+                                        <!-- Risk Score -->
+                                        <div class="col-md-2 col-sm-6 text-center">
+                                            <div class="risk-score-badge" style="background-color: {% if email.risk_score <= 30 %}#10b981{% elif email.risk_score <= 70 %}#f59e0b{% else %}#ef4444{% endif %};">
+                                                {{ email.risk_score }}
+                                            </div>
+                                        </div>
+
+                                        <!-- Time -->
+                                        <div class="col-md-1 col-sm-12 text-md-end">
+                                            <small class="text-muted">
+                                                {{ format_time_diff(email.timestamp) }}
+                                            </small>
+                                            {% if not email.is_read %}
+                                                <span class="badge bg-primary ms-2">New</span>
+                                            {% endif %}
+                                        </div>
+                                    </div>
+                                </a>
+                            {% endfor %}
+                        </div>
+                    {% else %}
+                        <div class="text-center py-5">
+                            <i class="bi bi-inbox" style="font-size: 3rem; color: #d1d5db;"></i>
+                            <p class="text-muted mt-3">No emails in this category</p>
+                        </div>
+                    {% endif %}
+                </div>
+            </div>
+    </div>
+</div>
+
+<style>
+    .list-group-item {
+        border: none;
+        border-bottom: 1px solid #e5e7eb;
+        padding: 15px;
+        transition: all 0.3s ease;
+    }
+
+    .list-group-item:last-child {
+        border-bottom: none;
+    }
+
+    .list-group-item:hover {
+        background-color: #f9fafb;
+    }
+
+    .list-group-item.unread {
+        background-color: #eff6ff;
+    }
+
+    .list-group-item.unread:hover {
+        background-color: #dbeafe;
+    }
+
+    .avatar {
+        min-width: 40px;
+    }
+
+    @media (max-width: 768px) {
+        .list-group-item {
+            padding: 10px;
+        }
+
+        .row {
+            row-gap: 10px;
+        }
+
+        .text-md-end {
+            text-align: left !important;
+        }
+
+        .col-sm-6 {
+            flex: 0 0 50%;
+        }
+
+        .col-sm-12 {
+            flex: 0 0 100%;
+        }
+    }
+</style>
+{% endblock %}
