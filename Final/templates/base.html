@@ -158,43 +158,205 @@
                 font-size: 1.1rem;
             }
         }
+
+        /* Account Dropdown Styles */
+        .account-dropdown-wrapper {
+            position: relative;
+        }
+
+        .account-dropdown-btn {
+            background: none;
+            border: none;
+            cursor: pointer;
+            padding: 8px 12px;
+            border-radius: 50%;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            transition: all 0.3s ease;
+            width: 44px;
+            height: 44px;
+        }
+
+        .account-dropdown-btn:hover {
+            background-color: #f0f0f0;
+            transform: scale(1.05);
+        }
+
+        .account-avatar {
+            width: 36px;
+            height: 36px;
+            border-radius: 50%;
+            background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            color: white;
+            font-weight: 700;
+            font-size: 1.1rem;
+            border: 2px solid white;
+            box-shadow: 0 2px 8px rgba(0, 0, 0, 0.1);
+        }
+
+        .account-dropdown-menu {
+            position: absolute;
+            top: 100%;
+            right: 0;
+            background: white;
+            border-radius: 10px;
+            box-shadow: 0 10px 30px rgba(0, 0, 0, 0.15);
+            min-width: 280px;
+            z-index: 1000;
+            margin-top: 8px;
+            border: 1px solid #e5e7eb;
+            display: none;
+            animation: slideDown 0.2s ease;
+        }
+
+        .account-dropdown-menu.show {
+            display: block;
+        }
+
+        @keyframes slideDown {
+            from {
+                opacity: 0;
+                transform: translateY(-10px);
+            }
+            to {
+                opacity: 1;
+                transform: translateY(0);
+            }
+        }
+
+        .dropdown-header {
+            padding: 16px;
+            border-bottom: 1px solid #e5e7eb;
+            display: flex;
+            align-items: center;
+            gap: 12px;
+        }
+
+        .dropdown-user-info h6 {
+            margin: 0;
+            font-size: 0.95rem;
+            font-weight: 600;
+            color: #1f2937;
+        }
+
+        .dropdown-user-info small {
+            color: #6b7280;
+            font-size: 0.85rem;
+        }
+
+        .dropdown-menu-item {
+            padding: 12px 16px;
+            border-bottom: 1px solid #f3f4f6;
+            font-size: 0.95rem;
+            cursor: pointer;
+            transition: background-color 0.2s ease;
+            display: flex;
+            align-items: center;
+            gap: 10px;
+            color: #374151;
+            text-decoration: none;
+        }
+
+        .dropdown-menu-item:last-child {
+            border-bottom: none;
+        }
+
+        .dropdown-menu-item:hover {
+            background-color: #f9fafb;
+        }
+
+        .dropdown-menu-item i {
+            width: 20px;
+            color: #2563eb;
+        }
+
+        .dropdown-menu-item.logout {
+            color: #ef4444;
+            border-top: 1px solid #f3f4f6;
+            padding-top: 8px;
+        }
+
+        .dropdown-menu-item.logout i {
+            color: #ef4444;
+        }
+
+        .dropdown-menu-item.logout:hover {
+            background-color: #fef2f2;
+        }
+
+        @media (max-width: 768px) {
+            .account-dropdown-menu {
+                min-width: 240px;
+                right: -50px;
+            }
+        }
     </style>
     {% block extra_css %}{% endblock %}
 </head>
 <body>
-    {% if 'user_email' in session %}
+    {% if 'user_email' in session and user_name %}
     <nav class="navbar navbar-expand-lg navbar-light sticky-top">
         <div class="container-fluid">
             <a class="navbar-brand" href="{{ url_for('clear_cache') }}" title="Clear cache and refresh emails">
                 <i class="bi bi-shield-lock"></i> AI Security Inbox
             </a>
-            <button class="navbar-toggler" type="button" data-bs-toggle="collapse" data-bs-target="#navbarNav">
-                <span class="navbar-toggler-icon"></span>
-            </button>
-            <div class="collapse navbar-collapse" id="navbarNav">
-                <ul class="navbar-nav ms-auto">
-                    <li class="nav-item">
-                        <span class="nav-link">
-                            <i class="bi bi-person-circle"></i> {{ user_name }}
-                        </span>
-                    </li>
+            
+            <!-- Account Dropdown Menu -->
+            <div class="account-dropdown-wrapper ms-auto">
+                <button class="account-dropdown-btn" onclick="toggleAccountDropdown()" title="Account menu">
+                    <div class="account-avatar">
+                        {{ (user_name or 'U')[0].upper() }}
+                    </div>
+                </button>
+                
+                <div class="account-dropdown-menu" id="accountDropdown">
+                    <!-- User Info Header -->
+                    <div class="dropdown-header">
+                        <div class="account-avatar" style="width: 40px; height: 40px; font-size: 1.1rem;">
+                            {{ (user_name or 'U')[0].upper() }}
+                        </div>
+                        <div class="dropdown-user-info">
+                            <h6>{{ user_name or 'User' }}</h6>
+                            <small>{{ user_email or '' }}</small>
+                        </div>
+                    </div>
+                    
+                    <!-- Menu Items -->
                     {% if auth_type == 'google' %}
-                    <li class="nav-item">
-                        <a class="nav-link" href="{{ url_for('generate_test_emails') }}" title="Insert malicious test emails into inbox">
-                            <i class="bi bi-bug"></i> Test Emails
-                        </a>
-                    </li>
+                    <a href="{{ url_for('generate_test_emails') }}" class="dropdown-menu-item" title="Insert test emails">
+                        <i class="bi bi-bug"></i> Test Emails
+                    </a>
                     {% endif %}
-                    <li class="nav-item">
-                        <a class="nav-link" href="{{ url_for('logout') }}">
-                            <i class="bi bi-box-arrow-right"></i> Logout
-                        </a>
-                    </li>
-                </ul>
+                    
+                    <!-- Logout -->
+                    <a href="{{ url_for('logout') }}" class="dropdown-menu-item logout">
+                        <i class="bi bi-box-arrow-right"></i> Logout
+                    </a>
+                </div>
             </div>
         </div>
     </nav>
     {% endif %}
+
+    <script>
+        function toggleAccountDropdown() {
+            const dropdown = document.getElementById('accountDropdown');
+            dropdown.classList.toggle('show');
+        }
+
+        // Close dropdown when clicking outside
+        document.addEventListener('click', function(event) {
+            const wrapper = document.querySelector('.account-dropdown-wrapper');
+            const dropdown = document.getElementById('accountDropdown');
+            if (wrapper && !wrapper.contains(event.target) && dropdown) {
+                dropdown.classList.remove('show');
+            }
+        });
+    </script>
 
     {% with messages = get_flashed_messages(with_categories=true) %}
         {% if messages %}

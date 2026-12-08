@@ -174,7 +174,9 @@ def login():
     
     # Check if Google OAuth is configured
     google_configured = bool(GOOGLE_CLIENT_ID and GOOGLE_CLIENT_SECRET)
-    return render_template('login.html', google_configured=google_configured)
+    
+    return render_template('login.html', 
+                         google_configured=google_configured)
 
 
 @app.route('/login_google')
@@ -560,6 +562,7 @@ def inbox():
                          stats=stats,
                          current_filter=filter_type,
                          user_name=session.get('user_name', 'User'),
+                         user_email=session.get('user_email', ''),
                          auth_type=auth_type)
 
 
@@ -612,7 +615,13 @@ def view_email(email_id):
         'threat_indicators': email.get('threat_flags', [])
     }
     
-    return render_template('email_detail.html', email=email)
+    auth_type = session.get('auth_type', 'demo')
+    
+    return render_template('email_detail.html', 
+                         email=email,
+                         user_name=session.get('user_name', 'User'),
+                         user_email=session.get('user_email', ''),
+                         auth_type=auth_type)
 
 
 @app.route('/email/<int:email_id>/ai_summary')
