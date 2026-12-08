@@ -150,7 +150,6 @@ Claims Department
                 'message_id': msg_id,
                 'status': 'inserted'
             })
-            print(f"✓ Inserted: {subject[:50]}... (ID: {msg_id})")
         except Exception as e:
             results.append({
                 'subject': subject,
@@ -158,12 +157,9 @@ Claims Department
                 'status': 'failed',
                 'error': str(e)
             })
-            print(f"✗ Failed: {subject[:50]}... ({str(e)})")
     
     return results
 
 
 if __name__ == "__main__":
-    print("This module should be imported into app.py")
-    print("Use: from test_email_generator import generate_phishing_emails")
-    print("Then call: generate_phishing_emails(credentials_dict)")
+    pass

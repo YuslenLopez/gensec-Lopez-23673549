@@ -16,13 +16,10 @@ class AIThreatAnalyzer:
     
     def __init__(self):
         self.api_key = os.getenv('OPENAI_API_KEY')
-        logger.info(f"[AI_ANALYZER] OpenAI API key present: {bool(self.api_key)}")
         if self.api_key:
             self.client = OpenAI(api_key=self.api_key)
-            logger.info("[AI_ANALYZER] OpenAI client initialized successfully")
         else:
             self.client = None
-            logger.warning("[AI_ANALYZER] No OpenAI API key found in .env")
     
     def generate_summary(self, sender_email, sender_name, subject, body, threat_data, risk_score, classification):
         """
@@ -41,18 +38,13 @@ class AIThreatAnalyzer:
             Dict with summary, recommendations, and sources
         """
         
-        logger.info(f"[AI_ANALYZER] generate_summary called - client exists: {self.client is not None}")
-        
         if not self.client:
-            logger.warning("[AI_ANALYZER] No OpenAI client - using fallback summary")
             return self.fallback_summary(sender_email, threat_data, risk_score, classification)
         
         try:
             # Prepare threat summary from intelligence data
             threat_summary = get_threat_summary(threat_data)
             findings_text = '\n'.join(threat_summary['findings']) if threat_summary['findings'] else "No major threats detected"
-            
-            logger.info(f"[AI_ANALYZER] Calling OpenAI API for email from {sender_email}")
             
             # Create prompt for GPT - Concise and actionable
             prompt = f"""Analyze this email for security threats. Be CONCISE and DIRECT.
@@ -86,7 +78,6 @@ Be specific, concise, actionable. No fluff."""
             )
             
             summary_text = response.choices[0].message.content.strip()
-            logger.info(f"[AI_ANALYZER] OpenAI API returned success - summary length: {len(summary_text)} chars")
             
             return {
                 'status': 'success',
@@ -96,19 +87,18 @@ Be specific, concise, actionable. No fluff."""
                 'sources': ['OpenAI GPT-4o-mini', 'VirusTotal', 'Google Safe Browsing', 'URLhaus', 'PhishTank', 'WHOIS']
             }
             
-        except RateLimitError as e:
-            logger.error("[AI_ANALYZER] OpenAI API rate limit exceeded")
+        except RateLimitError:
+            logger.error("OpenAI API rate limit exceeded")
             return {'status': 'error', 'message': 'OpenAI API rate limit exceeded. Please try again later.'}
-        except AuthenticationError as e:
-            logger.error("[AI_ANALYZER] OpenAI authentication error - invalid API key")
+        except AuthenticationError:
+            logger.error("Invalid OpenAI API key")
             return {'status': 'error', 'message': 'Invalid OpenAI API key. Check your .env file.'}
         except Exception as e:
-            logger.error(f"[AI_ANALYZER] Exception occurred: {type(e).__name__}: {str(e)}")
+            logger.error(f"OpenAI API error: {type(e).__name__}")
             return self.fallback_summary(sender_email, threat_data, risk_score, classification, str(e))
     
     def fallback_summary(self, sender_email, threat_data, risk_score, classification, error_msg=None):
         """Fallback summary when OpenAI is unavailable - provides detailed analysis"""
-        logger.warning(f"[AI_ANALYZER] Using fallback summary - error: {error_msg}")
         threat_summary = get_threat_summary(threat_data)
         
         # Map classifications to detailed threat descriptions

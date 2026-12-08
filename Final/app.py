@@ -25,16 +25,13 @@ load_dotenv()
 app = Flask(__name__)
 app.secret_key = os.getenv('SECRET_KEY', 'your-secret-key-change-this-in-production')
 
-# Configure logging - both console AND file
+# Configure logging - console only
 logging.basicConfig(
-    level=logging.DEBUG,
+    level=logging.WARNING,
     format='%(asctime)s - %(levelname)s - %(message)s',
-    handlers=[
-        logging.FileHandler('threat_analysis_debug.log'),
-        logging.StreamHandler(sys.stdout)
-    ]
+    handlers=[logging.StreamHandler(sys.stdout)]
 )
-app.logger.setLevel(logging.DEBUG)
+app.logger.setLevel(logging.WARNING)
 
 # Gmail OAuth Configuration
 GOOGLE_CLIENT_ID = os.getenv('GOOGLE_CLIENT_ID')
@@ -278,15 +275,11 @@ def analyze_email_threat(sender_email, sender_name, subject, body):
     risk_score = 20  # Base score for safe emails
     flags = []
     
-    app.logger.debug(f"[THREAT ANALYSIS] Subject: {subject[:50]}")
-    app.logger.debug(f"[BASE SCORE] Starting at 20")
-    
     # Check for suspicious sender domains
     suspicious_domains = ['tempmail', 'guerrillamail', '10minutemail', 'maildrop', 'throwaway', 'sharklasers']
     if any(domain in sender_email.lower() for domain in suspicious_domains):
         risk_score += 25
         flags.append('temp_email')
-        app.logger.debug(f"[TEMP EMAIL] Detected -> +25 points (now {risk_score})")
     
     # Check for phishing keywords in subject - dynamic scoring based on keyword count
     phishing_keywords = [
@@ -302,7 +295,6 @@ def analyze_email_threat(sender_email, sender_name, subject, body):
         phishing_points = min(phishing_count * 10, 30)
         risk_score += phishing_points
         flags.append(f'phishing_keywords_{phishing_count}')
-        app.logger.debug(f"[PHISHING] Found {phishing_count} keywords -> +{phishing_points} points (now {risk_score})")
     
     # Check for suspicious URLs
     url_pattern = r'https?://[^\s]+'
@@ -314,7 +306,6 @@ def analyze_email_threat(sender_email, sender_name, subject, body):
             if any(pattern in url for pattern in suspicious_url_patterns):
                 risk_score += 20
                 flags.append('suspicious_url')
-                app.logger.debug(f"[SUSPICIOUS URL] Detected -> +20 points (now {risk_score})")
                 break
     
     # Check for urgency language in body - dynamic scoring
@@ -331,7 +322,6 @@ def analyze_email_threat(sender_email, sender_name, subject, body):
         urgency_points = min(urgency_count * 10, 30)
         risk_score += urgency_points
         flags.append(f'urgency_language_{urgency_count}')
-        app.logger.debug(f"[URGENCY] Found {urgency_count} words -> +{urgency_points} points (now {risk_score})")
     
     # Cap score at 100
     risk_score = min(risk_score, 100)
@@ -351,8 +341,6 @@ def analyze_email_threat(sender_email, sender_name, subject, body):
         risk_level = 'medium'
     else:
         risk_level = 'low'
-    
-    app.logger.debug(f"[FINAL SCORE] {risk_score} | Classification: {classification} | Flags: {flags}")
     
     return risk_score, risk_level, classification, flags
 
@@ -486,7 +474,7 @@ def clear_cache():
     user_email = session.get('user_email')
     if user_email and user_email in EMAIL_CACHE:
         del EMAIL_CACHE[user_email]
-        app.logger.info(f"[CACHE] Cleared email cache for {user_email}")
+
     return redirect(url_for('inbox'))
 
 
@@ -496,28 +484,23 @@ def inbox():
     if 'user_email' not in session:
         return redirect(url_for('login'))
     
-    app.logger.info(f"[INBOX LOAD] User: {session.get('user_email')} | Auth Type: {session.get('auth_type')}")
-    
     # Try to fetch real Gmail emails if authenticated with Google
     emails = []
     user_email = session.get('user_email')
     
     if session.get('auth_type') == 'google' and 'credentials' in session:
-        app.logger.info(f"[AUTH] User is in GOOGLE mode")
         # Check server-side cache first
         if user_email in EMAIL_CACHE:
             cache_entry = EMAIL_CACHE[user_email]
             cache_age = time.time() - cache_entry['timestamp']
             # Only use cache if it's fresh AND the correct version
             if cache_age < 420 and cache_entry.get('version') == CACHE_VERSION:  # 7 minutes in seconds
-                app.logger.info(f"[CACHE] Using cached emails (age: {cache_age:.1f}s)")
+
                 emails = cache_entry['emails']
         
         # If no valid cache, fetch new emails and cache them
         if not emails:
-            app.logger.info(f"[FETCH] Fetching fresh emails from Gmail...")
             emails = get_gmail_emails(session['credentials'], max_results=50)
-            app.logger.info(f"[FETCH] Got {len(emails)} emails from Gmail")
             # Store in server-side cache
             EMAIL_CACHE[user_email] = {
                 'emails': emails,
@@ -525,11 +508,11 @@ def inbox():
                 'version': CACHE_VERSION
             }
     else:
-        app.logger.info(f"[AUTH] User is NOT in GOOGLE mode - using EXAMPLE_EMAILS")
+        pass
     
     # Fall back to example emails ONLY if not authenticated with Google
     if not emails and session.get('auth_type') != 'google':
-        app.logger.info(f"[FALLBACK] Using EXAMPLE_EMAILS demo data")
+
         emails = EXAMPLE_EMAILS.copy()
     
     # Calculate statistics BEFORE filtering (using all emails)
@@ -652,7 +635,7 @@ def get_ai_summary(email_id):
         if not email:
             return jsonify({'error': 'Email not found', 'status': 'error'}), 404
         
-        app.logger.info(f"[AI SUMMARY] User requested AI analysis for email from {email['sender']}")
+
         
         # Gather threat intelligence
         ti = ThreatIntelligence()
@@ -670,12 +653,12 @@ def get_ai_summary(email_id):
             classification=email['classification']
         )
         
-        app.logger.info(f"[AI SUMMARY] Generated summary with status: {ai_summary.get('status')}")
+
         
         return jsonify(ai_summary), 200
     
     except Exception as e:
-        app.logger.error(f"[AI SUMMARY ERROR] {str(e)}")
+
         return jsonify({'error': str(e), 'status': 'error'}), 500
 
 
@@ -697,16 +680,15 @@ def generate_test_emails():
         user_email = session.get('user_email')
         if user_email in EMAIL_CACHE:
             del EMAIL_CACHE[user_email]
-            app.logger.info(f"[TEST] Cleared cache for {user_email}")
         
         # Create message summarizing inserted emails
         success_count = len([r for r in results if r['status'] == 'inserted'])
         flash(f"Test emails generated! Inserted {success_count} malicious emails. Refresh your inbox to see them.", 'info')
-        app.logger.info(f"[TEST] Generated {success_count} test malicious emails")
+
         
     except Exception as e:
         flash(f'Error generating test emails: {str(e)}', 'danger')
-        app.logger.error(f"[TEST] Failed to generate test emails: {str(e)}", exc_info=True)
+        app.logger.error(f"Failed to generate test emails: {str(e)}", exc_info=True)
     
     return redirect(url_for('inbox'))
 
@@ -735,7 +717,6 @@ def report_email():
             'user_email': session.get('user_email', 'unknown')
         }
         EMAIL_REPORTS.append(report)
-        print(f"[REPORT] New report stored - {data.get('report_type').upper()} from {report['email_sender']}")
         return jsonify({'success': True, 'message': 'Report submitted successfully'})
     except Exception as e:
         app.logger.error(f"[ERROR] Failed to store report: {str(e)}", exc_info=True)
@@ -857,5 +838,4 @@ def utility_functions():
 
 
 if __name__ == '__main__':
-    app.logger.info("[STARTUP] Flask app starting with debug output enabled...")
     app.run(debug=False, host='localhost', port=5000, ssl_context=('cert.pem', 'key.pem'))
