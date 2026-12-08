@@ -136,7 +136,7 @@
 
                                         <!-- Risk Score -->
                                         <div class="col-md-2 col-sm-6 text-center">
-                                            <div class="risk-score-badge" style="background-color: {% if email.risk_score <= 30 %}#10b981{% elif email.risk_score <= 70 %}#f59e0b{% else %}#ef4444{% endif %};">
+                                            <div class="risk-score-badge" style="background-color: {% if email.classification == 'safe' %}#10b981{% elif email.classification == 'suspicious' %}#f59e0b{% else %}#ef4444{% endif %};">
                                                 {{ email.risk_score }}
                                             </div>
                                         </div>

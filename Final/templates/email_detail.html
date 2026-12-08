@@ -7,7 +7,7 @@
     <!-- Back to Inbox -->
     <div class="row mb-4">
         <div class="col-12">
-            <a href="{{ url_for('inbox') }}" class="btn btn-outline-primary">
+            <a href="{{ url_for('inbox') }}" class="btn btn-primary">
                 <i class="bi bi-arrow-left"></i> Back to Inbox
             </a>
         </div>
@@ -92,10 +92,66 @@
                             <h6 class="mb-3"><i class="bi bi-paperclip"></i> Attachments ({{ email.threat_analysis.attachments }})</h6>
                             <div class="alert alert-warning">
                                 <i class="bi bi-exclamation-triangle"></i> This email contains {{ email.threat_analysis.attachments }} attachment(s).
-                                Review the threat analysis on the right before downloading.
+                                Review the threat analysis below before downloading.
                             </div>
                         </div>
                     {% endif %}
+                </div>
+            </div>
+
+            <!-- AI Threat Analysis Card (Separate Box) -->
+            <div class="card mb-4" id="ai_analysis_card" style="border-top: 4px solid #2563eb;">
+                <div class="card-header bg-light" style="border-bottom: 1px solid #e5e7eb;">
+                    <h6 class="mb-0"><i class="bi bi-robot" style="margin-right: 8px; color: #2563eb;"></i>AI Threat Analysis</h6>
+                </div>
+                <!-- AI Summary Generate Button -->
+                <div id="ai_button_card" class="card-body text-center">
+                    <div style="font-size: 2.2rem; margin-bottom: 15px; color: #2563eb;">
+                        <i class="bi bi-sparkles"></i>
+                    </div>
+                    <h6 class="mb-2">AI-Powered Threat Analysis</h6>
+                    <p class="text-muted mb-3" style="font-size: 0.9rem;">Get insights from 5 threat intelligence sources</p>
+                    <button class="btn btn-primary" onclick="generateAISummary({{ email.id }})">
+                        <i class="bi bi-sparkles"></i> Generate Analysis
+                    </button>
+                    <small class="text-muted d-block mt-2" style="font-size: 0.85rem;">
+                        <i class="bi bi-info-circle"></i> Uses OpenAI GPT-4o-mini
+                    </small>
+                </div>
+
+                <!-- AI Summary Content (initially hidden) -->
+                <div id="ai_summary_card" style="display: none;" class="card-body pt-0">
+                    <!-- Loading State -->
+                    <div id="ai_loading" class="text-center" style="display: none;">
+                        <div class="spinner-border text-primary" role="status" style="width: 1.5rem; height: 1.5rem;">
+                            <span class="visually-hidden">Loading...</span>
+                        </div>
+                        <p class="text-muted mt-2" style="font-size: 0.85rem;">Analyzing email from 5 threat sources...</p>
+                    </div>
+                    
+                    <!-- Summary Content -->
+                    <div id="ai_content" style="display: none;">
+                        <!-- Close Button -->
+                        <div class="text-end mb-2">
+                            <button class="btn btn-sm btn-link text-muted" onclick="document.getElementById('ai_button_card').style.display='block'; document.getElementById('ai_summary_card').style.display='none';" style="text-decoration: none;">
+                                <i class="bi bi-x-lg"></i>
+                            </button>
+                        </div>
+
+                        <!-- Summary Text -->
+                        <div id="ai_summary_text" class="mb-3 p-3" style="background-color: #f9fafb; border-radius: 6px; border-left: 3px solid #2563eb; font-size: 0.95rem; line-height: 1.6;"></div>
+
+                        <!-- Data Sources -->
+                        <div class="mt-3 pt-3 border-top">
+                            <small class="text-muted d-block mb-2" style="font-weight: 500;">Data Sources:</small>
+                            <div id="ai_sources" style="font-size: 0.75rem; display: flex; flex-wrap: wrap; gap: 6px;"></div>
+                        </div>
+
+                        <!-- Error Message (if any) -->
+                        <div id="ai_error" style="display: none;">
+                            <small class="text-warning mt-3 d-block"><i class="bi bi-info-circle"></i> <span id="ai_error_text"></span></small>
+                        </div>
+                    </div>
                 </div>
             </div>
         </div>
@@ -103,12 +159,12 @@
         <!-- Right Column: Threat Analysis -->
         <div class="col-lg-4">
             <!-- Risk Score Card -->
-            <div class="card mb-4" style="border-top: 4px solid {% if email.risk_score <= 30 %}#10b981{% elif email.risk_score <= 70 %}#f59e0b{% else %}#ef4444{% endif %};">
+            <div class="card mb-4" style="border-top: 4px solid {% if email.classification == 'safe' %}#10b981{% elif email.classification == 'suspicious' %}#f59e0b{% else %}#ef4444{% endif %};">
                 <div class="card-body text-center">
                     <small class="text-muted">RISK SCORE</small>
                     <div class="risk-score-badge" style="
                         margin: 15px auto;
-                        background-color: {% if email.risk_score <= 30 %}#10b981{% elif email.risk_score <= 70 %}#f59e0b{% else %}#ef4444{% endif %};
+                        background-color: {% if email.classification == 'safe' %}#10b981{% elif email.classification == 'suspicious' %}#f59e0b{% else %}#ef4444{% endif %};
                         font-size: 2rem;
                         width: 100px;
                         height: 100px;
@@ -116,10 +172,10 @@
                         {{ email.risk_score }}
                     </div>
                     <div class="mt-3">
-                        {% if email.risk_score <= 30 %}
+                        {% if email.classification == 'safe' %}
                             <span class="badge bg-success">LOW RISK</span>
                             <p class="text-muted mt-2">This email appears to be legitimate and safe to interact with.</p>
-                        {% elif email.risk_score <= 70 %}
+                        {% elif email.classification == 'suspicious' %}
                             <span class="badge bg-warning">MEDIUM RISK</span>
                             <p class="text-muted mt-2">This email has some suspicious indicators. Use caution when interacting.</p>
                         {% else %}
@@ -317,4 +373,91 @@
         }
     }
 </style>
+
+<script>
+async function generateAISummary(emailId) {
+    const aiButtonCard = document.getElementById('ai_button_card');
+    const aiSummaryCard = document.getElementById('ai_summary_card');
+    const aiLoading = document.getElementById('ai_loading');
+    const aiContent = document.getElementById('ai_content');
+    
+    // Show summary card and loading state
+    aiButtonCard.style.display = 'none';
+    aiSummaryCard.style.display = 'block';
+    aiLoading.style.display = 'block';
+    aiContent.style.display = 'none';
+    
+    try {
+        const response = await fetch(`/email/${emailId}/ai_summary`);
+        
+        if (!response.ok) {
+            throw new Error(`API error: ${response.statusText}`);
+        }
+        
+        const data = await response.json();
+        
+        // Hide loading
+        aiLoading.style.display = 'none';
+        
+        if (data.status === 'error') {
+            // Show error
+            document.getElementById('ai_error').style.display = 'block';
+            document.getElementById('ai_error_text').textContent = data.message || data.error || 'Unknown error occurred';
+        } else {
+            // Show content
+            aiContent.style.display = 'block';
+            
+            // Update summary text
+            const summaryDiv = document.getElementById('ai_summary_text');
+            summaryDiv.innerHTML = `<p class="mb-0" style="font-size: 0.95rem; line-height: 1.6;">${escapeHtml(data.summary)}</p>`;
+            
+            // Update findings
+            if (data.threat_findings && data.threat_findings.length > 0) {
+                const findingsSection = document.getElementById('ai_findings_section');
+                const findingsList = document.getElementById('ai_findings_list');
+                findingsList.innerHTML = '';
+                data.threat_findings.slice(0, 3).forEach(finding => {
+                    const li = document.createElement('li');
+                    li.className = 'mb-1';
+                    li.innerHTML = `<i class="bi bi-exclamation-circle-fill" style="color: #ef4444;"></i> ${escapeHtml(finding)}`;
+                    findingsList.appendChild(li);
+                });
+                findingsSection.style.display = 'block';
+            }
+            
+            // Update sources with better styling
+            const sourcesDiv = document.getElementById('ai_sources');
+            sourcesDiv.innerHTML = '';
+            if (data.sources && data.sources.length > 0) {
+                data.sources.forEach(source => {
+                    const badge = document.createElement('span');
+                    badge.className = 'badge bg-light text-dark';
+                    badge.style.whiteSpace = 'nowrap';
+                    badge.style.overflow = 'hidden';
+                    badge.style.textOverflow = 'ellipsis';
+                    badge.style.padding = '4px 6px';
+                    badge.textContent = source;
+                    sourcesDiv.appendChild(badge);
+                });
+            }
+        }
+    } catch (error) {
+        aiLoading.style.display = 'none';
+        aiContent.style.display = 'block';
+        document.getElementById('ai_error').style.display = 'block';
+        document.getElementById('ai_error_text').textContent = `Failed to generate analysis: ${error.message}`;
+    }
+}
+
+function escapeHtml(text) {
+    const map = {
+        '&': '&amp;',
+        '<': '&lt;',
+        '>': '&gt;',
+        '"': '&quot;',
+        "'": '&#039;'
+    };
+    return text.replace(/[&<>"']/g, m => map[m]);
+}
+</script>
 {% endblock %}

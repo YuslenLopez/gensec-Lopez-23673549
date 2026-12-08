@@ -1,4 +1,4 @@
-from flask import Flask, render_template, request, session, redirect, url_for, flash
+from flask import Flask, render_template, request, session, redirect, url_for, flash, jsonify
 from datetime import datetime, timedelta
 import os
 import sys
@@ -17,6 +17,8 @@ from email.utils import parsedate_to_datetime
 import re
 import logging
 from test_email_generator import generate_phishing_emails
+from threat_intelligence import ThreatIntelligence
+from ai_threat_analyzer import AIThreatAnalyzer
 
 load_dotenv()
 
@@ -563,7 +565,7 @@ def inbox():
 
 @app.route('/email/<int:email_id>')
 def view_email(email_id):
-    """View email details"""
+    """View email details (without auto-generating AI summary)"""
     if 'user_email' not in session:
         return redirect(url_for('login'))
     
@@ -599,22 +601,70 @@ def view_email(email_id):
     # Mark email as read
     email['is_read'] = True
     
-    # Sample threat analysis details (would come from MCP tools later)
+    # Traditional threat analysis details (fast, no external API calls)
     email['threat_analysis'] = {
         'spf_check': 'PASS' if email['risk_level'] == 'low' else 'FAIL',
         'dkim_check': 'PASS' if email['risk_level'] == 'low' else 'FAIL',
         'dmarc_check': 'PASS' if email['risk_level'] == 'low' else 'FAIL',
         'sender_domain': email['sender'].split('@')[1] if '@' in email['sender'] else 'unknown',
-        'detected_urls': 3 if email['risk_level'] == 'high' else 0,
+        'detected_urls': 0,
         'attachments': 1 if email['risk_level'] == 'high' else 0,
-        'threat_indicators': [
-            'Urgency language detected',
-            'Credential harvesting link',
-            'Sender domain mismatch'
-        ] if email['risk_level'] == 'high' else []
+        'threat_indicators': email.get('threat_flags', [])
     }
     
     return render_template('email_detail.html', email=email)
+
+
+@app.route('/email/<int:email_id>/ai_summary')
+def get_ai_summary(email_id):
+    """On-demand AI threat analysis (optional, to avoid wasting tokens)"""
+    if 'user_email' not in session:
+        return jsonify({'error': 'Not authenticated'}), 401
+    
+    try:
+        # Get email from cache
+        emails = []
+        user_email = session.get('user_email')
+        
+        if session.get('auth_type') == 'google' and 'credentials' in session:
+            if user_email in EMAIL_CACHE:
+                cache_entry = EMAIL_CACHE[user_email]
+                cache_age = time.time() - cache_entry['timestamp']
+                if cache_age < 420 and cache_entry.get('version') == CACHE_VERSION:
+                    emails = cache_entry['emails']
+        
+        if not emails and session.get('auth_type') != 'google':
+            emails = EXAMPLE_EMAILS.copy()
+        
+        email = next((e for e in emails if e['id'] == email_id), None)
+        if not email:
+            return jsonify({'error': 'Email not found', 'status': 'error'}), 404
+        
+        app.logger.info(f"[AI SUMMARY] User requested AI analysis for email from {email['sender']}")
+        
+        # Gather threat intelligence
+        ti = ThreatIntelligence()
+        threat_data = ti.analyze_email(email['sender'], email['subject'], email['body'])
+        
+        # Generate AI summary
+        analyzer = AIThreatAnalyzer()
+        ai_summary = analyzer.generate_summary(
+            sender_email=email['sender'],
+            sender_name=email['sender_name'],
+            subject=email['subject'],
+            body=email['body'],
+            threat_data=threat_data,
+            risk_score=email['risk_score'],
+            classification=email['classification']
+        )
+        
+        app.logger.info(f"[AI SUMMARY] Generated summary with status: {ai_summary.get('status')}")
+        
+        return jsonify(ai_summary), 200
+    
+    except Exception as e:
+        app.logger.error(f"[AI SUMMARY ERROR] {str(e)}")
+        return jsonify({'error': str(e), 'status': 'error'}), 500
 
 
 @app.route('/generate_test_emails')
