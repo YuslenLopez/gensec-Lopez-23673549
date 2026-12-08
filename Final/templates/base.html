@@ -326,6 +326,10 @@
                     </div>
                     
                     <!-- Menu Items -->
+                    <a href="{{ url_for('view_reports') }}" class="dropdown-menu-item" title="View email reports">
+                        <i class="bi bi-clipboard-check"></i> Reports
+                    </a>
+                    
                     {% if auth_type == 'google' %}
                     <a href="{{ url_for('generate_test_emails') }}" class="dropdown-menu-item" title="Insert test emails">
                         <i class="bi bi-bug"></i> Test Emails

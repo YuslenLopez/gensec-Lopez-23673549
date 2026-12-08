@@ -332,10 +332,20 @@
                 <div class="card-body">
                     <h6 class="card-title mb-3"><i class="bi bi-lightning"></i> Actions</h6>
                     <div class="btn-group" role="group">
-                        <button type="button" class="btn btn-outline-primary" onclick="markAsLegitimate()">
+                        <button type="button" class="btn btn-outline-primary" id="btn-legitimate"
+                            data-email-id="{{ email.id }}"
+                            data-subject="{{ email.subject }}"
+                            data-sender="{{ email.sender }}"
+                            data-classification="{{ email.classification }}"
+                            data-risk-score="{{ email.risk_score }}">
                             <i class="bi bi-check-circle"></i> Report as Legitimate
                         </button>
-                        <button type="button" class="btn btn-outline-danger" onclick="reportPhishing()">
+                        <button type="button" class="btn btn-outline-danger" id="btn-phishing"
+                            data-email-id="{{ email.id }}"
+                            data-subject="{{ email.subject }}"
+                            data-sender="{{ email.sender }}"
+                            data-classification="{{ email.classification }}"
+                            data-risk-score="{{ email.risk_score }}">
                             <i class="bi bi-flag"></i> Report as Phishing
                         </button>
                         <button type="button" class="btn btn-outline-secondary" onclick="archiveEmail()">
@@ -352,12 +362,58 @@
 </div>
 
 <script>
-    function markAsLegitimate() {
-        alert('Email marked as legitimate. Thank you for the feedback!');
-    }
+    // Report buttons
+    document.getElementById('btn-legitimate').addEventListener('click', function() {
+        const emailId = this.dataset.emailId;
+        const subject = this.dataset.subject;
+        const sender = this.dataset.sender;
+        const classification = this.dataset.classification;
+        const riskScore = this.dataset.riskScore;
+        submitReport(emailId, subject, sender, classification, riskScore, 'legitimate');
+    });
 
-    function reportPhishing() {
-        alert('Email reported as phishing. It will be forwarded to security analysis.');
+    document.getElementById('btn-phishing').addEventListener('click', function() {
+        const emailId = this.dataset.emailId;
+        const subject = this.dataset.subject;
+        const sender = this.dataset.sender;
+        const classification = this.dataset.classification;
+        const riskScore = this.dataset.riskScore;
+        submitReport(emailId, subject, sender, classification, riskScore, 'phishing');
+    });
+
+    function submitReport(emailId, subject, sender, classification, riskScore, reportType) {
+        const threatFlags = document.getElementById('threat_flags_text')?.textContent || '';
+        
+        fetch('/report_email', {
+            method: 'POST',
+            headers: {
+                'Content-Type': 'application/json'
+            },
+            body: JSON.stringify({
+                email_id: emailId,
+                email_subject: subject,
+                email_sender: sender,
+                report_type: reportType,
+                threat_classification: classification,
+                threat_flags: threatFlags.split(',').filter(f => f.trim()),
+                risk_score: parseInt(riskScore)
+            })
+        }).then(response => response.json())
+        .then(data => {
+            if (data.success) {
+                if (reportType === 'legitimate') {
+                    alert('✓ Thank you! Email marked as legitimate and report submitted.');
+                } else {
+                    alert('✓ Email reported as phishing. Thank you for helping improve our security!');
+                }
+            } else {
+                alert('Error submitting report. Please try again.');
+            }
+        })
+        .catch(error => {
+            console.error('Report error:', error);
+            alert('Error submitting report. Please check the console.');
+        });
     }
 
     function archiveEmail() {

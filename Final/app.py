@@ -133,6 +133,9 @@ USERS = {
     'demo@gmail.com': 'demo123'
 }
 
+# Email reports storage
+EMAIL_REPORTS = []
+
 
 def get_risk_color(risk_level):
     """Return CSS class for risk level coloring"""
@@ -713,6 +716,111 @@ def logout():
     """Logout and clear session"""
     session.clear()
     return redirect(url_for('login'))
+
+
+@app.route('/report_email', methods=['POST'])
+def report_email():
+    """Store email report with threat information"""
+    try:
+        data = request.get_json()
+        report = {
+            'email_id': data.get('email_id'),
+            'email_subject': data.get('email_subject'),
+            'email_sender': data.get('email_sender'),
+            'report_type': data.get('report_type'),  # 'legitimate' or 'phishing'
+            'threat_classification': data.get('threat_classification'),  # 'safe', 'suspicious', 'malicious'
+            'threat_flags': data.get('threat_flags', []),  # List of threat indicators
+            'risk_score': data.get('risk_score'),
+            'timestamp': datetime.now().isoformat(),
+            'user_email': session.get('user_email', 'unknown')
+        }
+        EMAIL_REPORTS.append(report)
+        print(f"[REPORT] New report stored - {data.get('report_type').upper()} from {report['email_sender']}")
+        return jsonify({'success': True, 'message': 'Report submitted successfully'})
+    except Exception as e:
+        app.logger.error(f"[ERROR] Failed to store report: {str(e)}", exc_info=True)
+        return jsonify({'success': False, 'message': 'Failed to submit report'}), 500
+
+
+@app.route('/search')
+def search_emails():
+    """Search emails by subject, sender, or content"""
+    search_query = request.args.get('q', '').strip().lower()
+    
+    if not search_query:
+        return redirect(url_for('inbox'))
+    
+    # Get emails (from cache or Gmail)
+    cache_entry = EMAIL_CACHE.get(session.get('user_email'))
+    if cache_entry and (time.time() - cache_entry['timestamp']) < 420:
+        emails = cache_entry['emails']
+    else:
+        if 'credentials' in session:
+            emails = get_gmail_emails(session['credentials'], max_results=50)
+            EMAIL_CACHE[session.get('user_email')] = {
+                'emails': emails,
+                'timestamp': time.time()
+            }
+        else:
+            emails = EXAMPLE_EMAILS.copy()
+    
+    # Filter emails by search query
+    filtered_emails = [
+        e for e in emails 
+        if search_query in e.get('subject', '').lower() or
+           search_query in e.get('sender', '').lower() or
+           search_query in e.get('body', '').lower() or
+           search_query in e.get('preview', '').lower()
+    ]
+    
+    # Calculate stats from original emails
+    all_emails = emails
+    stats = {
+        'total': len(all_emails),
+        'safe': len([e for e in all_emails if e['classification'] == 'safe']),
+        'suspicious': len([e for e in all_emails if e['classification'] == 'suspicious']),
+        'malicious': len([e for e in all_emails if e['classification'] == 'malicious']),
+        'unread': len([e for e in all_emails if not e.get('is_read', True)])
+    }
+    
+    # Sort by timestamp (newest first)
+    filtered_emails.sort(key=lambda x: x['timestamp'], reverse=True)
+    
+    auth_type = session.get('auth_type', 'demo')
+    
+    return render_template('inbox.html',
+                         emails=filtered_emails,
+                         stats=stats,
+                         current_filter='search',
+                         search_query=search_query,
+                         user_name=session.get('user_name', 'User'),
+                         user_email=session.get('user_email', ''),
+                         auth_type=auth_type)
+
+
+@app.route('/reports')
+@app.route('/email-reports')
+def view_reports():
+    """View all submitted email reports"""
+    if 'user_email' not in session:
+        return redirect(url_for('login'))
+    
+    # Sort reports by timestamp (newest first)
+    sorted_reports = sorted(EMAIL_REPORTS, key=lambda x: x['timestamp'], reverse=True)
+    
+    # Group by report type
+    report_stats = {
+        'total': len(sorted_reports),
+        'legitimate': len([r for r in sorted_reports if r['report_type'] == 'legitimate']),
+        'phishing': len([r for r in sorted_reports if r['report_type'] == 'phishing'])
+    }
+    
+    return render_template('reports.html',
+                         reports=sorted_reports,
+                         report_stats=report_stats,
+                         user_name=session.get('user_name', 'User'),
+                         user_email=session.get('user_email', ''),
+                         auth_type=session.get('auth_type', 'demo'))
 
 
 def format_time_diff(dt):

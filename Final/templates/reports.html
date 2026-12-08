@@ -1,0 +1,136 @@
+{% extends 'base.html' %}
+
+{% block title %}Email Reports - AI Security Inbox{% endblock %}
+
+{% block content %}
+<div class="container-fluid">
+    <!-- Back to Inbox -->
+    <div class="row mb-4">
+        <div class="col-12">
+            <a href="{{ url_for('inbox') }}" class="btn btn-primary">
+                <i class="bi bi-arrow-left"></i> Back to Inbox
+            </a>
+        </div>
+    </div>
+
+    <!-- Reports Header -->
+    <div class="row mb-4" style="background: linear-gradient(135deg, #667eea 0%, #764ba2 100%); border-radius: 8px; padding: 40px 30px;">
+        <div class="col-12">
+            <h1 style="color: white; font-weight: 700; font-size: 2.5rem; margin-bottom: 10px;"><i class="bi bi-clipboard-check"></i> Email Reports</h1>
+            <p style="color: rgba(255, 255, 255, 0.9); font-size: 1.1rem; margin: 0;">Track all submitted legitimate and phishing email reports</p>
+        </div>
+    </div>
+
+    <!-- Report Statistics -->
+    <div class="row mb-4">
+        <div class="col-md-4">
+            <div class="card">
+                <div class="card-body text-center">
+                    <div style="font-size: 2rem; color: #2563eb; font-weight: 700; margin-bottom: 10px;">
+                        {{ report_stats.total }}
+                    </div>
+                    <small class="text-muted">Total Reports</small>
+                </div>
+            </div>
+        </div>
+        <div class="col-md-4">
+            <div class="card">
+                <div class="card-body text-center">
+                    <div style="font-size: 2rem; color: #10b981; font-weight: 700; margin-bottom: 10px;">
+                        {{ report_stats.legitimate }}
+                    </div>
+                    <small class="text-muted"><i class="bi bi-check-circle"></i> Legitimate Reports</small>
+                </div>
+            </div>
+        </div>
+        <div class="col-md-4">
+            <div class="card">
+                <div class="card-body text-center">
+                    <div style="font-size: 2rem; color: #ef4444; font-weight: 700; margin-bottom: 10px;">
+                        {{ report_stats.phishing }}
+                    </div>
+                    <small class="text-muted"><i class="bi bi-exclamation-circle"></i> Phishing Reports</small>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- Reports List -->
+    <div class="row">
+        <div class="col-12">
+            {% if reports %}
+                <div class="card">
+                    <div class="card-header bg-light">
+                        <h6 class="mb-0"><i class="bi bi-list"></i> Submitted Reports</h6>
+                    </div>
+                    <div class="card-body p-0">
+                        <div class="table-responsive">
+                            <table class="table table-hover mb-0">
+                                <thead style="background-color: #f9fafb;">
+                                    <tr>
+                                        <th style="width: 15%;">Report Type</th>
+                                        <th style="width: 25%;">Email Subject</th>
+                                        <th style="width: 20%;">From</th>
+                                        <th style="width: 15%;">Threat Level</th>
+                                        <th style="width: 15%;">Risk Score</th>
+                                        <th style="width: 10%;">Date</th>
+                                    </tr>
+                                </thead>
+                                <tbody>
+                                    {% for report in reports %}
+                                    <tr>
+                                        <td>
+                                            {% if report.report_type == 'legitimate' %}
+                                                <span class="badge bg-success" style="font-size: 0.85rem;">
+                                                    <i class="bi bi-check-circle"></i> Legitimate
+                                                </span>
+                                            {% else %}
+                                                <span class="badge bg-danger" style="font-size: 0.85rem;">
+                                                    <i class="bi bi-exclamation-circle"></i> Phishing
+                                                </span>
+                                            {% endif %}
+                                        </td>
+                                        <td>
+                                            <small><strong>{{ report.email_subject[:40] }}{% if report.email_subject|length > 40 %}...{% endif %}</strong></small>
+                                        </td>
+                                        <td>
+                                            <small>{{ report.email_sender }}</small>
+                                        </td>
+                                        <td>
+                                            <span class="badge" style="background-color: {% if report.threat_classification == 'safe' %}#10b981{% elif report.threat_classification == 'suspicious' %}#f59e0b{% else %}#ef4444{% endif %}; font-size: 0.8rem;">
+                                                {{ report.threat_classification | title }}
+                                            </span>
+                                        </td>
+                                        <td>
+                                            <small><strong>{{ report.risk_score }}/100</strong></small>
+                                        </td>
+                                        <td>
+                                            <small class="text-muted">
+                                                {{ report.timestamp | replace('T', ' ') | truncate(16, true, '') }}
+                                            </small>
+                                        </td>
+                                    </tr>
+                                    {% endfor %}
+                                </tbody>
+                            </table>
+                        </div>
+                    </div>
+                </div>
+            {% else %}
+                <div class="card text-center">
+                    <div class="card-body py-5">
+                        <div style="font-size: 3rem; color: #cbd5e1; margin-bottom: 15px;">
+                            <i class="bi bi-inbox"></i>
+                        </div>
+                        <h5>No reports yet</h5>
+                        <p class="text-muted">When you report emails as legitimate or phishing, they will appear here.</p>
+                        <a href="{{ url_for('inbox') }}" class="btn btn-primary">
+                            <i class="bi bi-inbox"></i> Go to Inbox
+                        </a>
+                    </div>
+                </div>
+            {% endif %}
+        </div>
+    </div>
+</div>
+{% endblock %}
