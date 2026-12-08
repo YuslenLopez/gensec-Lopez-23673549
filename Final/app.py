@@ -428,9 +428,9 @@ def get_gmail_emails(credentials_dict, max_results=50):
                 # Create preview (first 60 chars)
                 preview = body.strip()[:60] + '...' if len(body.strip()) > 60 else body.strip()
                 
-                # Check if unread
-                labels = msg.get('labels', [])
-                is_unread = 'UNREAD' in labels
+                # Check if unread - use labelIds from the full message object
+                label_ids = message.get('labelIds', [])
+                is_unread = 'UNREAD' in label_ids
                 
                 # Parse real timestamp from Gmail Date header
                 try:

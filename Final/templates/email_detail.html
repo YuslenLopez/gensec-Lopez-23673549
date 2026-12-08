@@ -78,11 +78,42 @@
                     <!-- Email Content -->
                     <div class="mb-4">
                         <h6 class="mb-3"><i class="bi bi-envelope-text"></i> Email Content</h6>
-                        <div class="p-3" style="background-color: #f9fafb; border-radius: 8px; border-left: 4px solid #2563eb;">
-                            <p>{{ email.preview }}</p>
-                            <p class="text-muted mt-3">
-                                <em>This is a demonstration email. Full content display would go here.</em>
-                            </p>
+                        <div 
+                            id="email-content-box"
+                            class="p-3" 
+                            style="
+                                background-color: #f9fafb; 
+                                border-radius: 8px; 
+                                border-left: 4px solid #2563eb;
+                                cursor: pointer;
+                                transition: all 0.3s ease;
+                                max-height: 200px;
+                                overflow: hidden;
+                                position: relative;
+                                white-space: pre-wrap;
+                                word-wrap: break-word;
+                            "
+                            onclick="toggleEmailContent()"
+                        >
+                            <p style="margin: 0;">{{ email.body or email.preview }}</p>
+                            
+                            <!-- Gradient overlay and expand indicator (shown when collapsed) -->
+                            <div id="email-content-overlay" style="
+                                position: absolute;
+                                bottom: 0;
+                                left: 0;
+                                right: 0;
+                                height: 60px;
+                                background: linear-gradient(to bottom, rgba(249, 250, 251, 0), rgba(249, 250, 251, 1));
+                                display: flex;
+                                align-items: flex-end;
+                                justify-content: center;
+                                padding-bottom: 8px;
+                            ">
+                                <small class="text-primary" style="font-weight: 500;">
+                                    <i class="bi bi-chevron-down"></i> Click to expand
+                                </small>
+                            </div>
                         </div>
                     </div>
 
@@ -332,6 +363,24 @@
     function archiveEmail() {
         alert('Email archived successfully.');
         window.location.href = '{{ url_for("inbox") }}';
+    }
+
+    function toggleEmailContent() {
+        const contentBox = document.getElementById('email-content-box');
+        const overlay = document.getElementById('email-content-overlay');
+        
+        // Check if currently expanded (overlay is hidden)
+        if (overlay.style.display === 'none') {
+            // Currently expanded, so collapse it
+            contentBox.style.maxHeight = '200px';
+            contentBox.style.overflow = 'hidden';
+            overlay.style.display = 'flex';
+        } else {
+            // Currently collapsed, so expand it
+            contentBox.style.maxHeight = 'none';
+            contentBox.style.overflow = 'visible';
+            overlay.style.display = 'none';
+        }
     }
 </script>
 
