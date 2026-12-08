@@ -1,6 +1,7 @@
 from flask import Flask, render_template, request, session, redirect, url_for, flash
 from datetime import datetime, timedelta
 import os
+import time
 from math import ceil
 from dotenv import load_dotenv
 import google.auth.transport.requests
@@ -11,6 +12,8 @@ from googleapiclient.discovery import build
 import json
 import base64
 from email.mime.text import MIMEText
+from email.utils import parsedate_to_datetime
+import re
 
 load_dotenv()
 
@@ -24,6 +27,10 @@ REDIRECT_URI = 'https://localhost:5000/oauth_callback'
 
 # OAuth scopes
 SCOPES = ['https://www.googleapis.com/auth/gmail.readonly']
+
+# Server-side cache for emails (keyed by user email to support multiple users)
+# Format: {'user@gmail.com': {'emails': [...], 'timestamp': 1234567890}}
+EMAIL_CACHE = {}
 
 # Example emails for MVP demonstration
 EXAMPLE_EMAILS = [
@@ -242,6 +249,71 @@ def oauth_callback():
         return redirect(url_for('login'))
 
 
+def analyze_email_threat(sender_email, sender_name, subject, body):
+    """Analyze email for potential threats. Returns risk_score (0-100) and classification."""
+    risk_score = 20  # Base score for safe emails
+    flags = []
+    
+    # Check for suspicious sender domains
+    suspicious_domains = ['tempmail', 'guerrillamail', '10minutemail', 'maildrop', 'throwaway', 'sharklasers']
+    if any(domain in sender_email.lower() for domain in suspicious_domains):
+        risk_score += 25
+        flags.append('temp_email')
+    
+    # Check for phishing keywords in subject - dynamic scoring based on keyword count
+    phishing_keywords = ['verify', 'confirm', 'urgent', 'act now', 'click here', 'account', 'suspended', 'disabled', 'unusual activity', 'update payment']
+    subject_lower = subject.lower()
+    phishing_count = sum(1 for keyword in phishing_keywords if keyword in subject_lower)
+    if phishing_count > 0:
+        # Add points for each phishing keyword found (10 points per keyword, capped at 30)
+        phishing_points = min(phishing_count * 10, 30)
+        risk_score += phishing_points
+        flags.append(f'phishing_keywords_{phishing_count}')
+    
+    # Check for suspicious URLs
+    url_pattern = r'https?://[^\s]+'
+    urls = re.findall(url_pattern, body.lower())
+    if urls:
+        # Shortened URLs or suspicious patterns
+        suspicious_url_patterns = ['bit.ly', 'tinyurl', 'goo.gl', 'short.link', 'ow.ly']
+        for url in urls:
+            if any(pattern in url for pattern in suspicious_url_patterns):
+                risk_score += 20
+                flags.append('suspicious_url')
+                break
+    
+    # Check for urgency language in body - dynamic scoring
+    urgency_words = ['immediately', 'urgent', 'act now', 'verify now', 'confirm now', 'click below']
+    body_lower = body.lower()
+    urgency_count = sum(1 for word in urgency_words if word in body_lower)
+    if urgency_count > 0:
+        # Add points for each urgency word found (8 points per word, capped at 24)
+        urgency_points = min(urgency_count * 8, 24)
+        risk_score += urgency_points
+        flags.append(f'urgency_language_{urgency_count}')
+    
+    # Cap score at 100
+    risk_score = min(risk_score, 100)
+    
+    # Determine classification
+    if risk_score >= 50:
+        classification = 'malicious'
+    elif risk_score >= 35:
+        classification = 'suspicious'
+    else:
+        classification = 'safe'
+    
+    # Map score to risk level (should match classification thresholds)
+    if risk_score >= 50:
+        risk_level = 'high'
+    elif risk_score >= 35:
+        risk_level = 'medium'
+    else:
+        risk_level = 'low'
+    
+    return risk_score, risk_level, classification, flags
+
+
 def get_gmail_emails(credentials_dict, max_results=10):
     """Fetch emails from Gmail using stored credentials"""
     try:
@@ -320,6 +392,23 @@ def get_gmail_emails(credentials_dict, max_results=10):
                 labels = msg.get('labels', [])
                 is_unread = 'UNREAD' in labels
                 
+                # Parse real timestamp from Gmail Date header
+                try:
+                    email_timestamp = parsedate_to_datetime(date_str) if date_str else datetime.now()
+                except:
+                    email_timestamp = datetime.now()
+                
+                # Analyze threat level
+                try:
+                    risk_score, risk_level, classification, threat_flags = analyze_email_threat(
+                        sender_email, sender_name, subject, body
+                    )
+                except Exception as e:
+                    risk_score = 20
+                    risk_level = 'low'
+                    classification = 'safe'
+                    threat_flags = []
+                
                 email_obj = {
                     'id': idx + 1,
                     'gmail_id': msg['id'],
@@ -328,10 +417,11 @@ def get_gmail_emails(credentials_dict, max_results=10):
                     'subject': subject,
                     'preview': preview,
                     'body': body,
-                    'timestamp': datetime.now() - timedelta(minutes=idx*5),
-                    'risk_level': 'low',
-                    'classification': 'safe',
-                    'risk_score': 10,
+                    'timestamp': email_timestamp,
+                    'risk_level': risk_level,
+                    'classification': classification,
+                    'risk_score': risk_score,
+                    'threat_flags': threat_flags,
                     'is_read': not is_unread
                 }
                 
@@ -354,17 +444,43 @@ def inbox():
     
     # Try to fetch real Gmail emails if authenticated with Google
     emails = []
-    if session.get('auth_type') == 'google' and 'credentials' in session:
-        emails = get_gmail_emails(session['credentials'], max_results=50)
+    user_email = session.get('user_email')
     
-    # Fall back to example emails if no real emails
-    if not emails:
+    if session.get('auth_type') == 'google' and 'credentials' in session:
+        # Check server-side cache first
+        if user_email in EMAIL_CACHE:
+            cache_entry = EMAIL_CACHE[user_email]
+            cache_age = time.time() - cache_entry['timestamp']
+            if cache_age < 300:  # 5 minutes in seconds
+                emails = cache_entry['emails']
+        
+        # If no valid cache, fetch new emails and cache them
+        if not emails:
+            emails = get_gmail_emails(session['credentials'], max_results=50)
+            # Store in server-side cache
+            EMAIL_CACHE[user_email] = {
+                'emails': emails,
+                'timestamp': time.time()
+            }
+    
+    # Fall back to example emails ONLY if not authenticated with Google
+    if not emails and session.get('auth_type') != 'google':
         emails = EXAMPLE_EMAILS.copy()
+    
+    # Calculate statistics BEFORE filtering (using all emails)
+    all_emails = emails.copy()
+    stats = {
+        'total': len(all_emails),
+        'safe': len([e for e in all_emails if e['classification'] == 'safe']),
+        'suspicious': len([e for e in all_emails if e['classification'] == 'suspicious']),
+        'malicious': len([e for e in all_emails if e['classification'] == 'malicious']),
+        'unread': len([e for e in all_emails if not e.get('is_read', True)])
+    }
     
     # Get filter parameter if provided
     filter_type = request.args.get('filter', 'all')
     
-    # Apply filter
+    # Apply filter (only affects display, not stats)
     if filter_type == 'safe':
         emails = [e for e in emails if e['classification'] == 'safe']
     elif filter_type == 'suspicious':
@@ -376,16 +492,6 @@ def inbox():
     
     # Sort by timestamp (newest first)
     emails.sort(key=lambda x: x['timestamp'], reverse=True)
-    
-    # Calculate statistics
-    all_emails = EXAMPLE_EMAILS.copy() if not emails else emails
-    stats = {
-        'total': len(all_emails),
-        'safe': len([e for e in all_emails if e['classification'] == 'safe']),
-        'suspicious': len([e for e in all_emails if e['classification'] == 'suspicious']),
-        'malicious': len([e for e in all_emails if e['classification'] == 'malicious']),
-        'unread': len([e for e in all_emails if not e.get('is_read', True)])
-    }
     
     auth_type = session.get('auth_type', 'demo')
     
@@ -403,12 +509,27 @@ def view_email(email_id):
     if 'user_email' not in session:
         return redirect(url_for('login'))
     
-    # Fetch emails based on auth type
-    emails = None
-    if session.get('auth_type') == 'google' and 'credentials' in session:
-        emails = get_gmail_emails(session['credentials'])
+    # Try to use cached emails first if Google auth
+    emails = []
+    user_email = session.get('user_email')
     
-    if not emails:
+    if session.get('auth_type') == 'google' and 'credentials' in session:
+        # Check server-side cache first
+        if user_email in EMAIL_CACHE:
+            cache_entry = EMAIL_CACHE[user_email]
+            cache_age = time.time() - cache_entry['timestamp']
+            if cache_age < 300:  # 5 minutes in seconds
+                emails = cache_entry['emails']
+        
+        # If no cache, fetch and cache
+        if not emails:
+            emails = get_gmail_emails(session['credentials'])
+            EMAIL_CACHE[user_email] = {
+                'emails': emails,
+                'timestamp': time.time()
+            }
+    
+    if not emails and session.get('auth_type') != 'google':
         emails = EXAMPLE_EMAILS.copy()
     
     email = next((e for e in emails if e['id'] == email_id), None)
@@ -445,6 +566,10 @@ def logout():
 
 def format_time_diff(dt):
     """Format time difference for display"""
+    # Handle timezone-aware datetimes from Gmail
+    if dt.tzinfo is not None:
+        dt = dt.replace(tzinfo=None)
+    
     diff = datetime.now() - dt
     seconds = diff.total_seconds()
     
