@@ -1,4 +1,4 @@
-# AI Security Inbox
+# Google Security Detector
 
 An intelligent email security application that analyzes emails for phishing threats and other security risks using AI-powered threat detection. Built with Flask, OpenAI, and Gmail API integration.
 
@@ -91,7 +91,7 @@ The application will start on `https://localhost:5000`
 
 1. Go to [Google Cloud Console](https://console.cloud.google.com)
 2. Click **"Select a Project"** → **"New Project"**
-3. Enter a project name (e.g., "AI Security Inbox")
+3. Enter a project name (e.g., "Google Security Detector")
 4. Click **Create**
 
 ### Step 2: Enable Gmail API
@@ -207,7 +207,7 @@ Top-right corner shows:
 
 ## Threat Scoring System
 
-The AI Security Inbox uses an intelligent scoring algorithm (0-100):
+The Google Security Detector uses an intelligent scoring algorithm (0-100):
 
 **Base Score: 20** (All emails start as safe)
 
